@@ -376,6 +376,48 @@ _STARTER_ASYNC_VIDEO = {
     },
 }
 
+# 万有引力 (lxmone.xyz) 生图 —— OpenAI 兼容同步 `/v1/images/generations`。
+# `size` 吃 `{{size}}` 以同时支持像素映射 (gpt-image-2*) 和比例直传 (seedream-5.5 等);
+# `resolution` 为空时由模板引擎自动裁掉。lxmone.xyz 也提供 `/v1/images/edits` (图生图/多图编辑)
+# 与 `/v1/images/generations/async` (12 小时签名链接异步生图), 可按需在模板编辑器调整。
+_STARTER_WANYOU_IMAGE = {
+    "method": "POST",
+    "url": "{{base_url}}/images/generations",
+    "headers": {"Authorization": "Bearer {{api_key}}", "Content-Type": "application/json"},
+    "body": {
+        "model": "{{model}}", "prompt": "{{prompt}}",
+        "size": "{{size}}", "resolution": "{{resolution}}",
+        "n": "{{n}}", "response_format": "url",
+    },
+    "result_path": "data[0]",
+}
+
+# 万有引力 (lxmone.xyz) 异步视频协议 A —— `POST /v1/videos` 提交 → `GET /v1/videos/{id}` 轮询。
+# `aspect_ratio`/`size` 与 `resolution`/`mode` 均成对保留, 未选中的那个键渲染为空后自动裁掉;
+# `result_path` 留空走自动识别 (`video_url` / `url` / `output.video_url`), 与 apimart 视频同规矩。
+_STARTER_WANYOU_VIDEO = {
+    "method": "POST",
+    "url": "{{base_url}}/videos",
+    "headers": {"Authorization": "Bearer {{api_key}}", "Content-Type": "application/json"},
+    "body": {
+        "model": "{{model}}", "prompt": "{{prompt}}",
+        "aspect_ratio": "{{aspect_ratio}}", "size": "{{size}}",
+        "duration": "{{duration}}",
+        "resolution": "{{resolution}}", "mode": "{{mode}}",
+        "reference_images": "{{images}}",
+    },
+    "task_id_path": "id",
+    "poll": {
+        "method": "GET",
+        "url": "{{base_url}}/videos/{{task_id}}",
+        "headers": {"Authorization": "Bearer {{api_key}}"},
+        "status_path": "status",
+        "done": ["completed", "succeeded"],
+        "failed": ["failed", "error", "cancelled", "unverified"],
+        "result_path": "",
+    },
+}
+
 
 # 模板通道的旋钮: 请求形状全在模板里, 剩下的只有"跑多久 / 怎么轮询"。生图和视频两种
 # 模板通道读的是同一组 —— 它们的差别在变量表和结果怎么用, 不在这里。
@@ -999,6 +1041,57 @@ _APIMART_VIDEO_MODEL_FLAGS: dict[str, dict[str, str]] = {
     },
 }
 
+# 万有引力 (lxmone.xyz) 生图/视频预设的模型约束表 —— 对照线上 `/api/v1/docs/model-catalog` 核对。
+_WANYOU_IMAGE_RATIOS: dict[str, str] = {
+    "seedream-5.5": "1:1, 16:9, 9:16, 4:3, 3:4, 21:9",
+    "seedream-5.0-pro": "1:1, 16:9, 9:16, 4:3, 3:4, 21:9",
+    "gpt-image-2.6": "1:1=1024x1024, 3:2=1536x1024, 2:3=1024x1536, auto=auto",
+    "gpt-image-2.5": "1:1=1024x1024, 3:2=1536x1024, 2:3=1024x1536, auto=auto",
+    "gpt-image-2": "1:1=1024x1024, 3:2=1536x1024, 2:3=1024x1536, auto=auto",
+    "nano-banana-3": "1:1, 16:9, 9:16, 4:3, 3:4",
+    "nano-banana-pro": "1:1, 16:9, 9:16, 4:3, 3:4",
+    "grok-imagine-image-2.0": "1:1, 16:9, 9:16, 4:3, 3:4",
+}
+
+_WANYOU_IMAGE_RESOLUTIONS: dict[str, str] = {
+    "seedream-5.5": "1K, 2K",
+    "seedream-5.0-pro": "1K",
+    "gpt-image-2.6": "1K, 2K, 4K",
+    "gpt-image-2.5": "1K, 2K, 4K",
+    "gpt-image-2": "1K, 2K, 4K",
+    "nano-banana-3": "1K, 2K",
+    "nano-banana-pro": "1K, 2K",
+    "grok-imagine-image-2.0": "1K, 2K",
+}
+
+# 仅列出不收画布全部三档 (16:9 / 9:16 / 1:1) 的视频模型; 三档全收的留空 = 不限制。
+_WANYOU_VIDEO_RATIOS: dict[str, str] = {
+    "minimax-h3-15s": "16:9, 9:16",
+    "gemini-omni-1.2-flash": "16:9, 9:16",
+}
+
+# 仅列出上限低于画布默认 5/10/15 秒的视频模型; 其余均支持 5/10/15 秒。
+_WANYOU_VIDEO_DURATIONS: dict[str, str] = {
+    "minimax-h3-8s": "4, 5, 8",
+    "kling-4.0-flash": "5, 8, 10",
+}
+
+_WANYOU_VIDEO_RESOLUTIONS: dict[str, str] = {
+    "seedance-2.5-flash": "480p, 720p",
+    "seedance2.5-720s": "720p",
+    "seedance2.5-480s": "480p",
+    "seedance-2.0": "480p, 720p, 1080p, 4K",
+    "seedance-2.0-fast": "480p, 720p",
+    "wan3.0-video": "480p, 720p, 1080p",
+    "happywan": "480p, 720p, 1080p",
+    "minimax-h3-8s": "480p, 720p, 1080p, 2K",
+    "minimax-h3-15s": "720p",
+    "kling-4.0-flash": "720p",
+    "pixverse-v7": "480p, 720p, 1080p, 2K",
+    "gemini-omni-1.2-flash": "360p, 720p, 1080p, 4K",
+    "grok-imagine-video-1.5": "480p, 720p, 1080p",
+}
+
 
 PRESETS: tuple[_Preset, ...] = (
     # 聊天(= agent)。tu-zi 的 gpt-5 是这个项目一直在用的那条。
@@ -1169,6 +1262,54 @@ PRESETS: tuple[_Preset, ...] = (
         models=("fal-ai/qwen-image-edit-2511-multiple-angles",),
         # 换视角比一次普通生图慢, 180 秒是实测跑下来够用的数。
         defaults={"timeout": 180},
+    ),
+    # 万有引力 (lxmone.xyz) —— 大陆直连多模型统一聚合中转, 按量付费, 聊天/生图/异步视频共用一把 key。
+    _Preset(
+        key="wanyou_chat",
+        kind=ImageProvider.Kind.CHAT,
+        base_url="https://lxmone.xyz/v1",
+        models=("gpt-6.2-sol", "claude-sonnet-5-5", "deepseek-v4.1-flash", "gemini-4-carbon-high"),
+    ),
+    _Preset(
+        key="wanyou_image",
+        kind=ImageProvider.Kind.CUSTOM_IMAGE,
+        base_url="https://lxmone.xyz/v1",
+        models=(
+            "seedream-5.5", "seedream-5.0-pro", "gpt-image-2.6", "gpt-image-2.5",
+            "gpt-image-2", "nano-banana-3", "nano-banana-pro", "grok-imagine-image-2.0",
+        ),
+        model_overrides={
+            m: _sparse_overrides(
+                m,
+                allowed_ratios=_WANYOU_IMAGE_RATIOS,
+                allowed_resolutions=_WANYOU_IMAGE_RESOLUTIONS,
+            )
+            for m in (_WANYOU_IMAGE_RATIOS.keys() | _WANYOU_IMAGE_RESOLUTIONS.keys())
+        },
+        request_template=_STARTER_WANYOU_IMAGE,
+    ),
+    _Preset(
+        key="wanyou_video",
+        kind=ImageProvider.Kind.CUSTOM_VIDEO,
+        base_url="https://lxmone.xyz/v1",
+        models=(
+            "seedance-2.5-flash", "seedance2.5-720s", "seedance2.5-480s",
+            "seedance-2.0", "seedance-2.0-fast", "wan3.0-video", "happywan",
+            "minimax-h3-8s", "minimax-h3-15s", "kling-4.0-flash",
+            "pixverse-v7", "gemini-omni-1.2-flash", "grok-imagine-video-1.5",
+        ),
+        model_overrides={
+            m: {
+                "allowed_resolutions": r,
+                **_sparse_overrides(
+                    m,
+                    allowed_durations=_WANYOU_VIDEO_DURATIONS,
+                    allowed_ratios=_WANYOU_VIDEO_RATIOS,
+                ),
+            }
+            for m, r in _WANYOU_VIDEO_RESOLUTIONS.items()
+        },
+        request_template=_STARTER_WANYOU_VIDEO,
     ),
 )
 
