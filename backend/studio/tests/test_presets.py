@@ -22,8 +22,14 @@ from studio.services.image_channels import (
     _APIMART_VIDEO_T2V_ONLY,
     _APIMART_VIDEO_MODE_MODELS,
     _APIMART_VIDEO_RESOLUTIONS,
+    _WANYOU_IMAGE_RATIOS,
+    _WANYOU_IMAGE_RESOLUTIONS,
+    _WANYOU_VIDEO_DURATIONS,
+    _WANYOU_VIDEO_RATIOS,
+    _WANYOU_VIDEO_RESOLUTIONS,
     KIND_SPECS,
     PRESETS,
+    presets_payload,
 )
 from studio.services.image_client import (
     ImageChannel,
@@ -67,11 +73,12 @@ class TierReachesTheEndpointTests(SimpleTestCase):
         from studio.serializers import ImageEditJobCreateSerializer
         from studio.services.image_client import parse_resolutions
 
-        preset = _preset("apimart_image")
         seen = set()
-        for model in preset.models:
-            for tier in parse_resolutions(_channel(preset, model).allowed_resolutions):
-                seen.add(tier)
+        for preset_key in ("apimart_image", "wanyou_image"):
+            preset = _preset(preset_key)
+            for model in preset.models:
+                for tier in parse_resolutions(_channel(preset, model).allowed_resolutions):
+                    seen.add(tier)
         self.assertTrue(seen, "预设一个档位都没报, 这条测试就白写了")
         for tier in sorted(seen):
             with self.subTest(tier=tier):
@@ -82,11 +89,12 @@ class TierReachesTheEndpointTests(SimpleTestCase):
         from studio.serializers import VideoJobCreateSerializer
         from studio.services.image_client import parse_resolutions
 
-        preset = _preset("apimart_video")
         seen = set()
-        for model in preset.models:
-            for tier in parse_resolutions(_channel(preset, model).allowed_resolutions):
-                seen.add(tier)
+        for preset_key in ("apimart_video", "wanyou_video"):
+            preset = _preset(preset_key)
+            for model in preset.models:
+                for tier in parse_resolutions(_channel(preset, model).allowed_resolutions):
+                    seen.add(tier)
         self.assertTrue(seen)
         for tier in sorted(seen):
             with self.subTest(tier=tier):
@@ -609,3 +617,124 @@ class ApimartVideoRatioTests(SimpleTestCase):
         self.assertEqual(
             _APIMART_VIDEO_SIZE_MODELS & _APIMART_VIDEO_T2V_ONLY, {"wan2.5-preview"},
         )
+
+
+class WanyouPresetTests(SimpleTestCase):
+    """万有引力 (lxmone.xyz) 三条预设的一致性与模板契约。"""
+
+    def test_presets_registered_with_expected_roles_and_base_url(self):
+        payload_by_key = {item["key"]: item for item in presets_payload()}
+        for key, role in (
+            ("wanyou_chat", "chat"),
+            ("wanyou_image", "image"),
+            ("wanyou_video", "video"),
+        ):
+            with self.subTest(key=key):
+                self.assertIn(key, payload_by_key)
+                self.assertEqual(payload_by_key[key]["role"], role)
+                self.assertEqual(payload_by_key[key]["base_url"], "https://lxmone.xyz/v1")
+
+    def test_wanyou_image_preset_invariants_and_template(self):
+        from studio.models import ImageProvider
+        from studio.services import template_client
+        from studio.services.image_client import _resolution_value, parse_ratios, parse_resolutions
+        from studio.services.request_template import validate
+
+        preset = _preset("wanyou_image")
+        validate(preset.request_template, KIND_SPECS[ImageProvider.Kind.CUSTOM_IMAGE].variables)
+        self.assertEqual(set(_WANYOU_IMAGE_RATIOS), set(preset.models))
+        self.assertEqual(set(_WANYOU_IMAGE_RESOLUTIONS), set(preset.models))
+
+        for model, raw in _WANYOU_IMAGE_RATIOS.items():
+            for ratio in parse_ratios(raw):
+                with self.subTest(model=model, ratio=ratio):
+                    self.assertIn(ratio, ApimartImagePresetTests.CANVAS_RATIOS)
+
+        for model, raw in _WANYOU_IMAGE_RESOLUTIONS.items():
+            tiers = parse_resolutions(raw)
+            values = [_resolution_value(t) for t in tiers]
+            with self.subTest(model=model):
+                self.assertTrue(tiers)
+                self.assertTrue(all(v is not None for v in values))
+                self.assertEqual(values, sorted(values))
+
+        # gpt-image-2.6 的比例映射生效 (1:1 → 1024x1024), seedream-5.5 直接透传比例
+        v_gpt = template_client.image_variables(
+            _channel(preset, "gpt-image-2.6"),
+            prompt="p", image_urls=[], size="1:1", n=1, resolution="2K",
+        )
+        body_gpt = render(preset.request_template["body"], v_gpt)
+        self.assertEqual(body_gpt["size"], "1024x1024")
+        self.assertEqual(body_gpt["resolution"], "2K")
+
+        v_sd = template_client.image_variables(
+            _channel(preset, "seedream-5.5"),
+            prompt="p", image_urls=[], size="16:9", n=1, resolution="2K",
+        )
+        body_sd = render(preset.request_template["body"], v_sd)
+        self.assertEqual(body_sd["size"], "16:9")
+        self.assertEqual(body_sd["resolution"], "2K")
+
+    def test_wanyou_video_preset_invariants_and_template(self):
+        from studio.models import ImageProvider
+        from studio.services import template_client
+        from studio.services.image_client import _resolution_value, parse_ratios, parse_resolutions
+        from studio.services.request_template import validate
+
+        preset = _preset("wanyou_video")
+        validate(preset.request_template, KIND_SPECS[ImageProvider.Kind.CUSTOM_VIDEO].variables)
+        self.assertEqual(set(_WANYOU_VIDEO_RESOLUTIONS), set(preset.models))
+        self.assertLessEqual(set(_WANYOU_VIDEO_RATIOS), set(preset.models))
+        self.assertLessEqual(set(_WANYOU_VIDEO_DURATIONS), set(preset.models))
+
+        # 比例表只写比画布三档更窄的模型, 且每一项都在画布三档内
+        for model, raw in _WANYOU_VIDEO_RATIOS.items():
+            ratios = parse_ratios(raw)
+            with self.subTest(model=model):
+                self.assertLess(len(ratios), 3)
+                for ratio in ratios:
+                    self.assertIn(ratio, {"16:9", "9:16", "1:1"})
+
+        # 画质档可解析且由低到高
+        for model, raw in _WANYOU_VIDEO_RESOLUTIONS.items():
+            tiers = parse_resolutions(raw)
+            values = [_resolution_value(t) for t in tiers]
+            with self.subTest(model=model):
+                self.assertTrue(tiers)
+                self.assertTrue(all(v is not None for v in values))
+                self.assertEqual(values, sorted(values))
+
+        # 模板同时携带成对比例键与画质键, 渲染时各只下发一个; 轮询打 /videos/{task_id}
+        names = placeholders(preset.request_template)
+        for req_var in ("aspect_ratio", "size", "resolution", "mode", "duration", "images"):
+            self.assertIn(req_var, names)
+        poll = preset.request_template["poll"]
+        self.assertEqual(poll["url"], "{{base_url}}/videos/{{task_id}}")
+        self.assertIn("completed", poll["done"])
+        self.assertIn("succeeded", poll["done"])
+        self.assertIn("failed", poll["failed"])
+        self.assertIn("unverified", poll["failed"])
+
+        for model in preset.models:
+            with self.subTest(model=model):
+                ch = _channel(preset, model)
+                v = template_client.video_variables(
+                    ch, prompt="p", image_urls=["https://example.com/a.png"],
+                    duration=15, aspect_ratio="16:9", resolution="720p",
+                )
+                body = render(preset.request_template["body"], v)
+                self.assertEqual([k for k in ("resolution", "mode") if k in body], [ch.resolution_param])
+                self.assertEqual([k for k in ("aspect_ratio", "size") if k in body], [ch.ratio_param])
+                self.assertEqual(body["reference_images"], ["https://example.com/a.png"])
+                if model in _WANYOU_VIDEO_DURATIONS:
+                    self.assertIn(body["duration"], parse_durations(_WANYOU_VIDEO_DURATIONS[model]))
+
+        # 文生视频时 reference_images 键自动裁掉
+        v_t2v = template_client.video_variables(
+            _channel(preset, "seedance-2.5-flash"), prompt="p", image_urls=[],
+            duration=5, aspect_ratio="16:9", resolution="",
+        )
+        body_t2v = render(preset.request_template["body"], v_t2v)
+        self.assertNotIn("reference_images", body_t2v)
+        self.assertNotIn("resolution", body_t2v)
+        self.assertNotIn("mode", body_t2v)

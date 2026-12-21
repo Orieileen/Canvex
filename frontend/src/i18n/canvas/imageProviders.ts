@@ -84,6 +84,21 @@ export const imageProviders = {
         hint: "fal.ai — powers the Change angle panel",
         channel: "fal.ai re-angle",
       },
+      wanyou_chat: {
+        label: "WanYou (lxmone.xyz)",
+        hint: "lxmone.xyz — unified pay-as-you-go relay, OpenAI-compatible chat",
+        channel: "WanYou chat",
+      },
+      wanyou_image: {
+        label: "WanYou (lxmone.xyz)",
+        hint: "lxmone.xyz — 8 image models (Seedream 5.5, GPT-Image-2.6, Nano Banana 3)",
+        channel: "WanYou images",
+      },
+      wanyou_video: {
+        label: "WanYou (lxmone.xyz)",
+        hint: "lxmone.xyz — 13 async video models (Seedance 2.5, Wan 3.0, MiniMax H3, Kling 4.0)",
+        channel: "WanYou video",
+      },
     },
     empty: "No channels yet. Paste a provider's example curl above, or add one by hand. The chat box needs a Chat channel before the agent will run.",
     add: "New custom provider config",
@@ -306,6 +321,21 @@ export const imageProviders = {
         label: "fal.ai",
         hint: "fal.ai —— 「换视角」面板走它",
         channel: "fal.ai 视角重渲染",
+      },
+      wanyou_chat: {
+        label: "万有引力 (lxmone.xyz)",
+        hint: "lxmone.xyz —— 统一按量中转,OpenAI 兼容对话",
+        channel: "万有引力 聊天",
+      },
+      wanyou_image: {
+        label: "万有引力 (lxmone.xyz)",
+        hint: "lxmone.xyz —— 8 个生图模型(Seedream 5.5 / GPT-Image-2.6 / Nano Banana 3)",
+        channel: "万有引力 生图",
+      },
+      wanyou_video: {
+        label: "万有引力 (lxmone.xyz)",
+        hint: "lxmone.xyz —— 13 个异步视频模型(Seedance 2.5 / Wan 3.0 / MiniMax H3 / 可灵 4.0)",
+        channel: "万有引力 视频",
       },
     },
     empty: "还没有配置任何通道。可以在上方粘一段供应商文档里的示例 curl,或手动新建一个。聊天框要能用,得先加一条「聊天模型」通道。",
